@@ -725,7 +725,7 @@ function _render_stack_source_gpu(
                                          min_mipmaps::NTuple{N_MIPMAP_LEVELS, Matrix{T}},
                                          backend,
                                          DeviceArray,
-                                         workgroup_size::Int=512,
+                                         workgroup_size::Int=256,
                                          s0::Float32 = LDEM_S0_F32,
                                          l0::Float32 = LDEM_L0_F32,
                                          pixel_size_km::Float32 = 0.02f0,
@@ -793,7 +793,7 @@ end
                                    sun_pos, earth_pos, observer_height_m;
                                    max_mipmaps, min_mipmaps,
                                    backend, DeviceArray,
-                                   workgroup_size=512)
+                                   workgroup_size=256)
         -> (sun_data::Matrix{UInt8}, dsn_data::Matrix{UInt8},
             de_debug::Matrix{Float32}, sun_rays_debug::Array{Float32,3})
 
@@ -806,7 +806,7 @@ Required kwargs:
   `DeviceArray`  — e.g. `Metal.MtlArray`, `CUDA.CuArray`, `Array`
 
 Optional:
-  `workgroup_size`  — total threads per workgroup (default 512, keep ≤1024)
+  `workgroup_size`  — total threads per workgroup (default 256, keep ≤1024)
 """
 function generate_live_shadow_frame_gpu(ldem::Matrix{T},
                                          ldem_origin_row::Int, ldem_origin_col::Int,
@@ -818,7 +818,7 @@ function generate_live_shadow_frame_gpu(ldem::Matrix{T},
                                          min_mipmaps::NTuple{N_MIPMAP_LEVELS, Matrix{T}},
                                          backend,
                                          DeviceArray,
-                                         workgroup_size::Int=512,
+                                         workgroup_size::Int=256,
                                          s0::Float32 = LDEM_S0_F32,
                                          l0::Float32 = LDEM_L0_F32,
                                          pixel_size_km::Float32 = 0.02f0,

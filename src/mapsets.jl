@@ -42,7 +42,7 @@ Base.@kwdef struct MapsetSpec
     observer_height_m::Float64 = 0.0
     output_root::String = joinpath(dirname(@__DIR__), "data", "outputs")
     kernels_dir::String = joinpath(dirname(@__DIR__), "kernels")
-    workgroup_size::Int = 512
+    workgroup_size::Int = 256
     tile_height::Int = 1024
     tile_width::Int = 1024
     dataset_description::Bool = false

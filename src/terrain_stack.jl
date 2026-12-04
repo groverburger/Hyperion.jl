@@ -225,7 +225,7 @@ function render_terrain_stack_gpu(
         site_min_mipmaps = nothing,
         backend,
         DeviceArray,
-        workgroup_size::Int = 512,
+        workgroup_size::Int = 256,
         debug_outputs::Bool = true)
 
     sources = stack.sources
@@ -1314,7 +1314,7 @@ function _prepare_layered_polar_stack_gpu_context(
         observer_height_m::Float64;
         backend,
         DeviceArray,
-        workgroup_size::Int = 512,
+        workgroup_size::Int = 256,
         debug_outputs::Bool = false,
         farfield_cache = nothing,
         sparse_capacity::Union{Nothing,Int} = nothing)
@@ -1510,7 +1510,7 @@ function _generate_layered_polar_stack_gpu(
         observer_height_m::Float64;
         backend,
         DeviceArray,
-        workgroup_size::Int = 512,
+        workgroup_size::Int = 256,
         debug_outputs::Bool = true)
 
     origin_r, origin_c, H, W = _source_window(inner_source)
