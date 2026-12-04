@@ -793,7 +793,6 @@ end
         start_d_pixels::Float32)
     return _gpu_cast_ray_state(
         dem, dem, dem, dem, dem,
-        dem, dem, dem, dem,
         dem_H, dem_W,
         query_col, query_row, q_elev_m,
         qx, qy, qz, qz_pos, 0.0f0,
@@ -910,9 +909,7 @@ end
     @Const(site0),
     @Const(geom0),
     @Const(ldem0), @Const(ldem1), @Const(ldem2), @Const(ldem3), @Const(ldem4),
-    @Const(ldem_min1), @Const(ldem_min2), @Const(ldem_min3), @Const(ldem_min4),
     @Const(ldem2_0), @Const(ldem2_1), @Const(ldem2_2), @Const(ldem2_3), @Const(ldem2_4),
-    @Const(ldem2_min1), @Const(ldem2_min2), @Const(ldem2_min3), @Const(ldem2_min4),
     @Const(stack_packed),
     @Const(atan_lut), @Const(iparams),
     @Const(layer_iparams), @Const(layer_fparams),
@@ -971,7 +968,8 @@ end
     moonme_r32 = edge_fparams[Int32(8), Int32(1)]
     moonme_r33 = edge_fparams[Int32(9), Int32(1)]
 
-    idx = @index(Global) + idx_offset
+    idx = @index(Global)
+    idx += idx_offset
     local_row = psr_mode ? unsafe_trunc(Int32, stack_packed[idx, Int32(1), Int32(15)]) : (idx - Int32(1)) ÷ W
     local_col = psr_mode ? unsafe_trunc(Int32, stack_packed[idx, Int32(1), Int32(16)]) : (idx - Int32(1)) % W
     packed_row = psr_mode ? idx : local_row + Int32(1)
@@ -1114,7 +1112,6 @@ end
                         ldem_col, ldem_row, lrc, lrs, ldem_H, ldem_W))
                 n, d2, exit_ldem, hit_ldem = _gpu_cast_ray_state(
                     ldem0, ldem1, ldem2, ldem3, ldem4,
-                    ldem_min1, ldem_min2, ldem_min3, ldem_min4,
                     ldem_H, ldem_W,
                     ldem_col, ldem_row, q_elev_m,
                     lqx, lqy, lqz, lqz_pos, l_slope_safety,
@@ -1134,7 +1131,6 @@ end
                             ldem2_H, ldem2_W))
                     n, d2, _, _ = _gpu_cast_ray_state(
                         ldem2_0, ldem2_1, ldem2_2, ldem2_3, ldem2_4,
-                        ldem2_min1, ldem2_min2, ldem2_min3, ldem2_min4,
                         ldem2_H, ldem2_W,
                         ldem2_col, ldem2_row, q_elev_m,
                         l2qx, l2qy, l2qz, l2qz_pos, l2_slope_safety,
@@ -1191,7 +1187,6 @@ end
                     ldem_H, ldem_W))
             n, d2, exit_ldem, hit_ldem = _gpu_cast_ray_state(
                 ldem0, ldem1, ldem2, ldem3, ldem4,
-                ldem_min1, ldem_min2, ldem_min3, ldem_min4,
                 ldem_H, ldem_W,
                 ldem_col, ldem_row, q_elev_m,
                 lqx, lqy, lqz, lqz_pos, l_slope_safety,
@@ -1212,7 +1207,6 @@ end
                         ldem2_H, ldem2_W))
                 n, d2, _, _ = _gpu_cast_ray_state(
                     ldem2_0, ldem2_1, ldem2_2, ldem2_3, ldem2_4,
-                    ldem2_min1, ldem2_min2, ldem2_min3, ldem2_min4,
                     ldem2_H, ldem2_W,
                     ldem2_col, ldem2_row, q_elev_m,
                     l2qx, l2qy, l2qz, l2qz_pos, l2_slope_safety,
@@ -1271,9 +1265,7 @@ struct _LayeredPolarStackGPUContext
     d_site::Any
     d_geom::Any
     d_ldem_max::Any
-    d_ldem_min::Any
     d_ldem2_max::Any
-    d_ldem2_min::Any
     d_packed::Any
     d_atan::Any
     d_iparams::Any
@@ -1289,9 +1281,7 @@ end
 
 struct _LayeredPolarStackFarfieldDeviceCache
     d_ldem_max::Any
-    d_ldem_min::Any
     d_ldem2_max::Any
-    d_ldem2_min::Any
 end
 
 function _prepare_layered_polar_stack_farfield_cache(farfields::Tuple; DeviceArray)
@@ -1299,14 +1289,11 @@ function _prepare_layered_polar_stack_farfield_cache(farfields::Tuple; DeviceArr
     has_second_farfield = length(farfields) == 2
     farfield2 = has_second_farfield ? farfields[2] : farfield
     d_ldem_max = ntuple(i -> DeviceArray(farfield.max_mipmaps[i]), N_MIPMAP_LEVELS)
-    min_placeholder = Matrix{eltype(farfield.data)}(undef, 1, 1)
-    d_ldem_min = ntuple(_ -> DeviceArray(min_placeholder), N_MIPMAP_LEVELS)
+    placeholder = Matrix{eltype(farfield.data)}(undef, 1, 1)
     d_ldem2_max = has_second_farfield ?
         ntuple(i -> DeviceArray(farfield2.max_mipmaps[i]), N_MIPMAP_LEVELS) :
-        ntuple(_ -> DeviceArray(min_placeholder), N_MIPMAP_LEVELS)
-    d_ldem2_min = ntuple(_ -> DeviceArray(min_placeholder), N_MIPMAP_LEVELS)
-    return _LayeredPolarStackFarfieldDeviceCache(
-        d_ldem_max, d_ldem_min, d_ldem2_max, d_ldem2_min)
+        ntuple(_ -> DeviceArray(placeholder), N_MIPMAP_LEVELS)
+    return _LayeredPolarStackFarfieldDeviceCache(d_ldem_max, d_ldem2_max)
 end
 
 function _prepare_layered_polar_stack_gpu_context(
@@ -1368,15 +1355,13 @@ function _prepare_layered_polar_stack_gpu_context(
         zeros(Float32, 1, 1, 6)
     end
     d_geom = DeviceArray(geom_packed)
-    d_ldem_max, d_ldem_min, d_ldem2_max, d_ldem2_min =
+    d_ldem_max, d_ldem2_max =
         if farfield_cache === nothing
             cache = _prepare_layered_polar_stack_farfield_cache(
                 farfields; DeviceArray = DeviceArray)
-            (cache.d_ldem_max, cache.d_ldem_min,
-             cache.d_ldem2_max, cache.d_ldem2_min)
+            (cache.d_ldem_max, cache.d_ldem2_max)
         else
-            (farfield_cache.d_ldem_max, farfield_cache.d_ldem_min,
-             farfield_cache.d_ldem2_max, farfield_cache.d_ldem2_min)
+            (farfield_cache.d_ldem_max, farfield_cache.d_ldem2_max)
         end
     PH, PW = sparse_capacity === nothing ? (H, W) : (sparse_capacity, 1)
     packed = zeros(Float32, PH, PW, inner_source isa SiteTerrain && sparse_capacity === nothing ? 14 : 16)
@@ -1445,7 +1430,7 @@ function _prepare_layered_polar_stack_gpu_context(
     return _LayeredPolarStackGPUContext(
         inner_source, farfields, backend, workgroup_size,
         origin_r, origin_c, H, W, observer_km, packed,
-        d_site, d_geom, d_ldem_max, d_ldem_min, d_ldem2_max, d_ldem2_min,
+        d_site, d_geom, d_ldem_max, d_ldem2_max,
         d_packed, d_atan, d_iparams,
         DeviceArray(layer_iparams),
         DeviceArray(layer_fparams),
@@ -1490,10 +1475,8 @@ function _render_layered_polar_stack_gpu(ctx::_LayeredPolarStackGPUContext,
         ctx.d_geom,
         ctx.d_ldem_max[1], ctx.d_ldem_max[2], ctx.d_ldem_max[3],
         ctx.d_ldem_max[4], ctx.d_ldem_max[5],
-        ctx.d_ldem_min[2], ctx.d_ldem_min[3], ctx.d_ldem_min[4], ctx.d_ldem_min[5],
         ctx.d_ldem2_max[1], ctx.d_ldem2_max[2], ctx.d_ldem2_max[3],
         ctx.d_ldem2_max[4], ctx.d_ldem2_max[5],
-        ctx.d_ldem2_min[2], ctx.d_ldem2_min[3], ctx.d_ldem2_min[4], ctx.d_ldem2_min[5],
         ctx.d_packed, ctx.d_atan, ctx.d_iparams,
         ctx.d_layer_iparams, ctx.d_layer_fparams, ctx.d_edge_fparams, ctx.d_fparams,
         off, Val(false);
@@ -1571,12 +1554,10 @@ function _generate_layered_polar_stack_gpu(
     end
     d_geom = DeviceArray(geom_packed)
     d_ldem_max = ntuple(i -> DeviceArray(farfield.max_mipmaps[i]), N_MIPMAP_LEVELS)
-    min_placeholder = Matrix{eltype(farfield.data)}(undef, 1, 1)
-    d_ldem_min = ntuple(_ -> DeviceArray(min_placeholder), N_MIPMAP_LEVELS)
+    placeholder = Matrix{eltype(farfield.data)}(undef, 1, 1)
     d_ldem2_max = has_second_farfield ?
         ntuple(i -> DeviceArray(farfield2.max_mipmaps[i]), N_MIPMAP_LEVELS) :
-        ntuple(_ -> DeviceArray(min_placeholder), N_MIPMAP_LEVELS)
-    d_ldem2_min = ntuple(_ -> DeviceArray(min_placeholder), N_MIPMAP_LEVELS)
+        ntuple(_ -> DeviceArray(placeholder), N_MIPMAP_LEVELS)
     d_packed = DeviceArray(packed)
     d_atan = DeviceArray(ATAN_LUT)
     d_iparams = DeviceArray(Int32[
@@ -1661,10 +1642,8 @@ function _generate_layered_polar_stack_gpu(
            d_geom,
            d_ldem_max[1], d_ldem_max[2], d_ldem_max[3],
            d_ldem_max[4], d_ldem_max[5],
-           d_ldem_min[2], d_ldem_min[3], d_ldem_min[4], d_ldem_min[5],
            d_ldem2_max[1], d_ldem2_max[2], d_ldem2_max[3],
            d_ldem2_max[4], d_ldem2_max[5],
-           d_ldem2_min[2], d_ldem2_min[3], d_ldem2_min[4], d_ldem2_min[5],
            d_packed, d_atan, d_iparams,
            d_layer_iparams, d_layer_fparams, d_edge_fparams, d_fparams,
            off, Val(false);

@@ -197,7 +197,6 @@ end
 
 @inline function _gpu_cast_ray_state(
         max0, max1, max2, max3, max4,
-        min1, min2, min3, min4,
         ldem_H::Int32, ldem_W::Int32,
         query_col::Float32, query_row::Float32,
         q_elev_m::Float32,
@@ -343,7 +342,6 @@ end
 
 @inline function _gpu_cast_ray(
         max0, max1, max2, max3, max4,
-        min1, min2, min3, min4,
         ldem_H::Int32, ldem_W::Int32,
         query_col::Float32, query_row::Float32,
         q_elev_m::Float32,
@@ -361,7 +359,6 @@ end
         atan_lut, atan_scale::Float32)
     max_num, max_den_sq, _, _ = _gpu_cast_ray_state(
         max0, max1, max2, max3, max4,
-        min1, min2, min3, min4,
         ldem_H, ldem_W,
         query_col, query_row, q_elev_m,
         qx, qy, qz, qz_pos, slope_safety,
@@ -479,7 +476,6 @@ end
     de_debug,                           # (H, W) Float32 — DSN horizon deg (pre-floor)
     sun_rays_debug,                     # (H, W, 8) Float32 — d_0..d_7 pre-integration
     @Const(max0), @Const(max1), @Const(max2), @Const(max3), @Const(max4),
-    @Const(min1), @Const(min2), @Const(min3), @Const(min4),
     @Const(azel_packed),                # (H, W, 8) — see reads below
     @Const(atan_lut),
     atan_scale::Float32,
@@ -497,7 +493,8 @@ end
 
     psr_mode = PSR
 
-    idx = @index(Global) + idx_offset
+    idx = @index(Global)
+    idx += idx_offset
     # PSR launches contain only surviving pixel coordinates, packed as exact Float32 integers.
     local_row = psr_mode ? unsafe_trunc(Int32, azel_packed[idx, Int32(1), Int32(9)]) : (idx - Int32(1)) ÷ W
     local_col = psr_mode ? unsafe_trunc(Int32, azel_packed[idx, Int32(1), Int32(10)]) : (idx - Int32(1)) % W
@@ -583,7 +580,7 @@ end
         rc = fma(-sun_rs_base, s_k, sun_rc_base * c_k)
         rs = fma( sun_rc_base, s_k, sun_rs_base * c_k)
         d_0 = _gpu_cast_ray(
-            max0, max1, max2, max3, max4, min1, min2, min3, min4,
+            max0, max1, max2, max3, max4,
             ldem_H, ldem_W, Float32(ldem_col), Float32(ldem_row),
             qelev_m, qx, qy, qz, qz_pos, slope_safety, M31, M32, M33,
             rc, rs, observer_km, sun_slope_thresh, sun_max_d,
@@ -595,7 +592,7 @@ end
         rc = fma(-sun_rs_base, s_k, sun_rc_base * c_k)
         rs = fma( sun_rc_base, s_k, sun_rs_base * c_k)
         d_1 = _gpu_cast_ray(
-            max0, max1, max2, max3, max4, min1, min2, min3, min4,
+            max0, max1, max2, max3, max4,
             ldem_H, ldem_W, Float32(ldem_col), Float32(ldem_row),
             qelev_m, qx, qy, qz, qz_pos, slope_safety, M31, M32, M33,
             rc, rs, observer_km, sun_slope_thresh, sun_max_d,
@@ -607,7 +604,7 @@ end
         rc = fma(-sun_rs_base, s_k, sun_rc_base * c_k)
         rs = fma( sun_rc_base, s_k, sun_rs_base * c_k)
         d_2 = _gpu_cast_ray(
-            max0, max1, max2, max3, max4, min1, min2, min3, min4,
+            max0, max1, max2, max3, max4,
             ldem_H, ldem_W, Float32(ldem_col), Float32(ldem_row),
             qelev_m, qx, qy, qz, qz_pos, slope_safety, M31, M32, M33,
             rc, rs, observer_km, sun_slope_thresh, sun_max_d,
@@ -619,7 +616,7 @@ end
         rc = fma(-sun_rs_base, s_k, sun_rc_base * c_k)
         rs = fma( sun_rc_base, s_k, sun_rs_base * c_k)
         d_3 = _gpu_cast_ray(
-            max0, max1, max2, max3, max4, min1, min2, min3, min4,
+            max0, max1, max2, max3, max4,
             ldem_H, ldem_W, Float32(ldem_col), Float32(ldem_row),
             qelev_m, qx, qy, qz, qz_pos, slope_safety, M31, M32, M33,
             rc, rs, observer_km, sun_slope_thresh, sun_max_d,
@@ -631,7 +628,7 @@ end
         rc = fma(-sun_rs_base, s_k, sun_rc_base * c_k)
         rs = fma( sun_rc_base, s_k, sun_rs_base * c_k)
         d_4 = _gpu_cast_ray(
-            max0, max1, max2, max3, max4, min1, min2, min3, min4,
+            max0, max1, max2, max3, max4,
             ldem_H, ldem_W, Float32(ldem_col), Float32(ldem_row),
             qelev_m, qx, qy, qz, qz_pos, slope_safety, M31, M32, M33,
             rc, rs, observer_km, sun_slope_thresh, sun_max_d,
@@ -643,7 +640,7 @@ end
         rc = fma(-sun_rs_base, s_k, sun_rc_base * c_k)
         rs = fma( sun_rc_base, s_k, sun_rs_base * c_k)
         d_5 = _gpu_cast_ray(
-            max0, max1, max2, max3, max4, min1, min2, min3, min4,
+            max0, max1, max2, max3, max4,
             ldem_H, ldem_W, Float32(ldem_col), Float32(ldem_row),
             qelev_m, qx, qy, qz, qz_pos, slope_safety, M31, M32, M33,
             rc, rs, observer_km, sun_slope_thresh, sun_max_d,
@@ -655,7 +652,7 @@ end
         rc = fma(-sun_rs_base, s_k, sun_rc_base * c_k)
         rs = fma( sun_rc_base, s_k, sun_rs_base * c_k)
         d_6 = _gpu_cast_ray(
-            max0, max1, max2, max3, max4, min1, min2, min3, min4,
+            max0, max1, max2, max3, max4,
             ldem_H, ldem_W, Float32(ldem_col), Float32(ldem_row),
             qelev_m, qx, qy, qz, qz_pos, slope_safety, M31, M32, M33,
             rc, rs, observer_km, sun_slope_thresh, sun_max_d,
@@ -667,7 +664,7 @@ end
         rc = fma(-sun_rs_base, s_k, sun_rc_base * c_k)
         rs = fma( sun_rc_base, s_k, sun_rs_base * c_k)
         d_7 = _gpu_cast_ray(
-            max0, max1, max2, max3, max4, min1, min2, min3, min4,
+            max0, max1, max2, max3, max4,
             ldem_H, ldem_W, Float32(ldem_col), Float32(ldem_row),
             qelev_m, qx, qy, qz, qz_pos, slope_safety, M31, M32, M33,
             rc, rs, observer_km, sun_slope_thresh, sun_max_d,
@@ -678,7 +675,7 @@ end
 
     if !earth_below
         de = _gpu_cast_ray(
-            max0, max1, max2, max3, max4, min1, min2, min3, min4,
+            max0, max1, max2, max3, max4,
             ldem_H, ldem_W, Float32(ldem_col), Float32(ldem_row),
             qelev_m, qx, qy, qz, qz_pos, slope_safety, M31, M32, M33,
             earth_rc, earth_rs, observer_km, dsn_slope_thresh, dsn_max_d,
@@ -775,10 +772,8 @@ function _render_stack_source_gpu(
     azel[:, :, 8] .= dsn_tan
 
     d_max = ntuple(i -> DeviceArray(max_mipmaps[i]), N_MIPMAP_LEVELS)
-    # The cmin early-termination path was removed from `_gpu_cast_ray_state`;
-    # min mipmaps remain part of the public API but are not read by the kernel.
-    min_placeholder = Matrix{T}(undef, 1, 1)
-    d_min = ntuple(_ -> DeviceArray(min_placeholder), N_MIPMAP_LEVELS)
+    # Min mipmaps remain part of the public API but are not read by the
+    # kernel, so they are not uploaded.
     d_azel = DeviceArray(azel)
     d_atan = DeviceArray(ATAN_LUT)
     d_sun_out     = DeviceArray(zeros(UInt8, H, W))
@@ -790,7 +785,6 @@ function _render_stack_source_gpu(
     _launch_chunked(H * W) do off, n
     kernel(d_sun_out, d_dsn_out, d_de_dbg, d_sun_rays_dbg,
            d_max[1], d_max[2], d_max[3], d_max[4], d_max[5],
-           d_min[2], d_min[3], d_min[4], d_min[5],   # levels 1..4 (skip 0)
            d_azel, d_atan,
            ATAN_LUT_SCALE,
            Int32(ldem_H), Int32(ldem_W), Int32(H), Int32(W),

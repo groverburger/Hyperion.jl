@@ -312,8 +312,6 @@ function main()
                     farfield.max_mipmaps[1], farfield.max_mipmaps[2],
                     farfield.max_mipmaps[3], farfield.max_mipmaps[4],
                     farfield.max_mipmaps[5],
-                    farfield.max_mipmaps[2], farfield.max_mipmaps[3],
-                    farfield.max_mipmaps[4], farfield.max_mipmaps[5],
                     Int32(ldem_H), Int32(ldem_W),
                     ldem_col, ldem_row, q_elev_m,
                     lqx, lqy, lqz, lqz_pos,

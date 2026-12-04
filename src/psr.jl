@@ -101,8 +101,8 @@ function _psr_evaluate!(x, ids, sun::NTuple{3,Float64}; mapbuilder_cutoff::Bool=
         _launch_chunked(length(ids)) do off,n
         kernel(x.d_out,ctx.d_dsn_out,ctx.d_de_dbg,ctx.d_sun_rays_dbg,
             ctx.d_site,ctx.d_geom,
-            ctx.d_ldem_max...,ctx.d_ldem_min[2:5]...,
-            ctx.d_ldem2_max...,ctx.d_ldem2_min[2:5]...,
+            ctx.d_ldem_max...,
+            ctx.d_ldem2_max...,
             x.d_packed,ctx.d_atan,ctx.d_iparams,ctx.d_layer_iparams,
             ctx.d_layer_fparams,ctx.d_edge_fparams,ctx.d_fparams,
             off,Val(true); ndrange=n)
@@ -112,7 +112,7 @@ function _psr_evaluate!(x, ids, sun::NTuple{3,Float64}; mapbuilder_cutoff::Bool=
         h,w=size(ctx.data)
         _launch_chunked(length(ids)) do off,n
         kernel(x.d_out,x.d_out,ctx.dummy,ctx.dummy,ctx.d_max...,
-            ctx.dummy,ctx.dummy,ctx.dummy,ctx.dummy,x.d_packed,ctx.d_atan,
+            x.d_packed,ctx.d_atan,
             ATAN_LUT_SCALE,Int32(h),Int32(w),Int32(x.H),Int32(x.W),Int32(x.r),Int32(x.c),
             x.observer_km,ctx.s0,ctx.l0,R_KM_F32,ctx.pixkm,ctx.pixm,ctx.maxscale,
             ctx.mipbase,ctx.scale,SUN_HALF_ANGLE_DEG,MAX_TERRAIN_M_F32,
