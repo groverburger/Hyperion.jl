@@ -454,6 +454,24 @@ end
     return qx, qy, qz, qz_pos, M31, M32, M33, rho2_q
 end
 
+# ─── Chunked dispatch ────────────────────────────────────────────────────
+
+# Work items per kernel launch. macOS kills any Metal command buffer that
+# holds the GPU long enough to stall the display
+# (kIOGPUCommandBufferCallbackErrorImpactingInteractivity), so a frame is
+# launched as several short dispatches instead of one. Each pixel is
+# independent, so splitting does not change any output bit.
+const GPU_DISPATCH_CHUNK = 32768
+
+# Call `launch(idx_offset::Int32, ndrange::Int)` once per chunk covering
+# work items 1..n. The kernel adds `idx_offset` to `@index(Global)`.
+function _launch_chunked(launch, n::Integer; chunk::Integer = GPU_DISPATCH_CHUNK)
+    for lo in 0:chunk:n-1
+        launch(Int32(lo), min(chunk, n - lo))
+    end
+    return nothing
+end
+
 # ─── Main kernel: one work item per pixel ────────────────────────────────
 
 @kernel function _gpu_live_pixel_kernel!(
@@ -474,11 +492,12 @@ end
     max_terrain_pix_scale::Float32, mipmap_base::Float32,
     elev_scale_to_m::Float32,
     sun_half_angle_deg::Float32, max_terrain_m::Float32,
+    idx_offset::Int32,
     ::Val{PSR}) where {PSR}
 
     psr_mode = PSR
 
-    idx = @index(Global)
+    idx = @index(Global) + idx_offset
     # PSR launches contain only surviving pixel coordinates, packed as exact Float32 integers.
     local_row = psr_mode ? unsafe_trunc(Int32, azel_packed[idx, Int32(1), Int32(9)]) : (idx - Int32(1)) ÷ W
     local_col = psr_mode ? unsafe_trunc(Int32, azel_packed[idx, Int32(1), Int32(10)]) : (idx - Int32(1)) % W
@@ -768,6 +787,7 @@ function _render_stack_source_gpu(
     d_sun_rays_dbg = DeviceArray(zeros(Float32, H, W, 8))
 
     kernel = _gpu_live_pixel_kernel!(backend, workgroup_size)
+    _launch_chunked(H * W) do off, n
     kernel(d_sun_out, d_dsn_out, d_de_dbg, d_sun_rays_dbg,
            d_max[1], d_max[2], d_max[3], d_max[4], d_max[5],
            d_min[2], d_min[3], d_min[4], d_min[5],   # levels 1..4 (skip 0)
@@ -781,8 +801,9 @@ function _render_stack_source_gpu(
            pixel_size_km, pixel_size_m,
            max_terrain_pix_scale, mipmap_base,
            elev_scale_to_m,
-           SUN_HALF_ANGLE_DEG, MAX_TERRAIN_M_F32, Val(false);
-           ndrange = H * W)
+           SUN_HALF_ANGLE_DEG, MAX_TERRAIN_M_F32, off, Val(false);
+           ndrange = n)
+    end
     KernelAbstractions.synchronize(backend)
 
     return Array(d_sun_out), Array(d_dsn_out), Array(d_de_dbg), Array(d_sun_rays_dbg)

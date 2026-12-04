@@ -917,6 +917,7 @@ end
     @Const(atan_lut), @Const(iparams),
     @Const(layer_iparams), @Const(layer_fparams),
     @Const(edge_fparams), @Const(fparams),
+    idx_offset::Int32,
     ::Val{PSR}) where {PSR}
 
     psr_mode = PSR
@@ -970,7 +971,7 @@ end
     moonme_r32 = edge_fparams[Int32(8), Int32(1)]
     moonme_r33 = edge_fparams[Int32(9), Int32(1)]
 
-    idx = @index(Global)
+    idx = @index(Global) + idx_offset
     local_row = psr_mode ? unsafe_trunc(Int32, stack_packed[idx, Int32(1), Int32(15)]) : (idx - Int32(1)) ÷ W
     local_col = psr_mode ? unsafe_trunc(Int32, stack_packed[idx, Int32(1), Int32(16)]) : (idx - Int32(1)) % W
     packed_row = psr_mode ? idx : local_row + Int32(1)
@@ -1481,6 +1482,7 @@ function _render_layered_polar_stack_gpu(ctx::_LayeredPolarStackGPUContext,
     Base.invokelatest(copyto!, ctx.d_packed, ctx.packed)
 
     kernel = _gpu_site_polar_stack_kernel!(ctx.backend, ctx.workgroup_size)
+    _launch_chunked(ctx.H * ctx.W) do off, n
     Base.invokelatest(
         kernel,
         ctx.d_sun_out, ctx.d_dsn_out, ctx.d_de_dbg, ctx.d_sun_rays_dbg,
@@ -1494,8 +1496,9 @@ function _render_layered_polar_stack_gpu(ctx::_LayeredPolarStackGPUContext,
         ctx.d_ldem2_min[2], ctx.d_ldem2_min[3], ctx.d_ldem2_min[4], ctx.d_ldem2_min[5],
         ctx.d_packed, ctx.d_atan, ctx.d_iparams,
         ctx.d_layer_iparams, ctx.d_layer_fparams, ctx.d_edge_fparams, ctx.d_fparams,
-        Val(false);
-        ndrange = ctx.H * ctx.W)
+        off, Val(false);
+        ndrange = n)
+    end
     Base.invokelatest(KernelAbstractions.synchronize, ctx.backend)
 
     return Base.invokelatest(Array, ctx.d_sun_out),
@@ -1652,6 +1655,7 @@ function _generate_layered_polar_stack_gpu(
                                        debug_outputs ? N_SUN_RAYS : 1))
 
     kernel = _gpu_site_polar_stack_kernel!(backend, workgroup_size)
+    _launch_chunked(H * W) do off, n
     kernel(d_sun_out, d_dsn_out, d_de_dbg, d_sun_rays_dbg,
            d_site,
            d_geom,
@@ -1663,8 +1667,9 @@ function _generate_layered_polar_stack_gpu(
            d_ldem2_min[2], d_ldem2_min[3], d_ldem2_min[4], d_ldem2_min[5],
            d_packed, d_atan, d_iparams,
            d_layer_iparams, d_layer_fparams, d_edge_fparams, d_fparams,
-           Val(false);
-           ndrange = H * W)
+           off, Val(false);
+           ndrange = n)
+    end
     KernelAbstractions.synchronize(backend)
 
     de_dbg = debug_outputs ? Array(d_de_dbg) : Matrix{Float32}(undef, 0, 0)
