@@ -460,11 +460,40 @@ end
 # independent, so splitting does not change any output bit.
 const GPU_DISPATCH_CHUNK = 32768
 
-# Call `launch(idx_offset::Int32, ndrange::Int)` once per chunk covering
-# work items 1..n. The kernel adds `idx_offset` to `@index(Global)`.
-function _launch_chunked(launch, n::Integer; chunk::Integer = GPU_DISPATCH_CHUNK)
+# The largest workgroup a GPU accepts depends on the compiled kernel, not just
+# the device: a kernel that needs more registers per thread gets a smaller
+# limit. These kernels are register-heavy, and GPUs with a fixed register file
+# (M1-M2) can reject a size that an M3/M4 accepts. Metal.jl reports the limit
+# with an ArgumentError before encoding anything; CUDA reports it as a launch
+# that needs too many resources. Neither touches the output buffers.
+_is_workgroup_too_large(err) = occursin(
+    r"should not exceed|too many resources|OUT_OF_RESOURCES|exceeds kernel limit",
+    sprint(showerror, err))
+
+# Call `launch(idx_offset::Int32, ndrange::Int, workgroupsize)` once per chunk
+# covering work items 1..n. The kernel adds `idx_offset` to `@index(Global)`.
+# Build kernels without a static workgroup size and pass `workgroupsize`
+# through. If the GPU rejects `workgroup_size` for this kernel, the remaining
+# chunks run with `workgroupsize = nothing`, which lets the backend pick the
+# largest size the compiled kernel supports. Pixels are independent, so the
+# workgroup size never changes an output bit.
+function _launch_chunked(launch, n::Integer, workgroup_size::Union{Integer,Nothing} = nothing;
+                         chunk::Integer = GPU_DISPATCH_CHUNK)
+    wg = workgroup_size
     for lo in 0:chunk:n-1
-        launch(Int32(lo), min(chunk, n - lo))
+        m = min(chunk, n - lo)
+        if wg !== nothing
+            try
+                launch(Int32(lo), m, wg)
+                continue
+            catch err
+                _is_workgroup_too_large(err) || rethrow()
+                @warn "This GPU does not support workgroup size $wg for this kernel; " *
+                      "using the largest size it supports instead" exception=err maxlog=1
+                wg = nothing
+            end
+        end
+        launch(Int32(lo), m, wg)
     end
     return nothing
 end
@@ -781,8 +810,8 @@ function _render_stack_source_gpu(
     d_de_dbg      = DeviceArray(zeros(Float32, H, W))
     d_sun_rays_dbg = DeviceArray(zeros(Float32, H, W, 8))
 
-    kernel = _gpu_live_pixel_kernel!(backend, workgroup_size)
-    _launch_chunked(H * W) do off, n
+    kernel = _gpu_live_pixel_kernel!(backend)
+    _launch_chunked(H * W, workgroup_size) do off, n, wg
     kernel(d_sun_out, d_dsn_out, d_de_dbg, d_sun_rays_dbg,
            d_max[1], d_max[2], d_max[3], d_max[4], d_max[5],
            d_azel, d_atan,
@@ -796,7 +825,7 @@ function _render_stack_source_gpu(
            max_terrain_pix_scale, mipmap_base,
            elev_scale_to_m,
            SUN_HALF_ANGLE_DEG, MAX_TERRAIN_M_F32, off, Val(false);
-           ndrange = n)
+           ndrange = n, workgroupsize = wg)
     end
     KernelAbstractions.synchronize(backend)
 
@@ -821,7 +850,9 @@ Required kwargs:
   `DeviceArray`  — e.g. `Metal.MtlArray`, `CUDA.CuArray`, `Array`
 
 Optional:
-  `workgroup_size`  — total threads per workgroup (default 256, keep ≤1024)
+  `workgroup_size`  — total threads per workgroup (default 256). If the GPU
+                      cannot run this kernel at that size, it falls back
+                      to the largest size it supports (with a warning).
 """
 function generate_live_shadow_frame_gpu(ldem::Matrix{T},
                                          ldem_origin_row::Int, ldem_origin_col::Int,

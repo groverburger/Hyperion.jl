@@ -66,7 +66,6 @@ Its file header contains the usage instructions; it has no `--help` option.
 
 `julia --project=docs docs/make.jl` builds the HTML documentation after installation of the docs dependencies.
 
-`tools/bench/bench_workgroup.jl` is not ready for normal use.
-Its warm-up call omits necessary backend arguments.
-It also selects Metal in its source code.
-A developer must repair that call before a benchmark run.
+`julia --project tools/bench/bench_workgroup.jl` times the live shadow kernel at several GPU workgroup sizes.
+It uses Metal; to use CUDA, change the backend lines at the top of the file.
+If the GPU cannot run the kernel at a size, that run uses the largest size the GPU supports and prints a warning.

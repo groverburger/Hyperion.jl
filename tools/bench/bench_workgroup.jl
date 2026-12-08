@@ -24,7 +24,7 @@ dts = [DateTime(2027, 7, 16, 8, 0, 0),   # slowest from year gen
 origin_r, origin_c = 8960, 18432
 H, W = 512, 896
 
-function bench(wg_size::Int, n_reps::Int=3)
+function bench(wg_size::Int, n_reps::Int=5)
     # Warmup
     for dt in dts
         et = Hyp.datetime_to_et(dt)
@@ -32,7 +32,7 @@ function bench(wg_size::Int, n_reps::Int=3)
         e_t = Tuple(Hyp.get_body_position(Hyp.NAIF_EARTH, et))
         Hyp.generate_live_shadow_frame_gpu(ldem.data, origin_r, origin_c, H, W,
             s_t, e_t, 0.0; max_mipmaps=max_mm, min_mipmaps=min_mm,
-            workgroup_size=wg_size)
+            workgroup_size=wg_size, backend=BACKEND, DeviceArray=DEVICE_ARR)
     end
 
     total_t = Float64[]
@@ -55,10 +55,10 @@ end
 
 @printf("\n%-6s  %-12s  %-12s  %-12s  %-8s\n", "wg", "high-sun", "mid-sun", "night", "total")
 println("-" ^ 60)
-# Keep well below Metal's maxTotalThreadsPerThreadgroup (1024) to avoid
-# register spill / watchdog-timeout crashes on the unified M-series GPU.
-for wg in [128, 256, 512]
-    times = bench(wg, 3)
+# A size above the kernel's limit on this GPU falls back to the largest
+# supported size (with a warning), so its row then measures that size.
+for wg in [64, 128, 256, 512, 1024]
+    times = bench(wg)
     total = sum(times)
     @printf("%-6d  %-12.3f  %-12.3f  %-12.3f  %-8.3f\n",
             wg, times[1], times[2], times[3], total)

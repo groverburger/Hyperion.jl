@@ -58,6 +58,43 @@ end
     end
 end
 
+# ─── Chunked dispatch and workgroup fallback (no GPU needed) ──────────────
+
+@testset "Chunked dispatch workgroup fallback" begin
+    # Fake launch that rejects groups above 4 threads the way Metal.jl does
+    # when a kernel's register use lowers its limit (e.g. on M1).
+    calls = Tuple{Int32,Int,Any}[]
+    launch(off, n, wg) = begin
+        wg !== nothing && wg > 4 && throw(ArgumentError(
+            "Number of threads in group ($wg) should not exceed 4"))
+        push!(calls, (off, n, wg))
+    end
+    @test_logs (:warn, r"workgroup size 8") Hyp._launch_chunked(launch, 25, 8; chunk = 10)
+    @test calls == [(Int32(0), 10, nothing), (Int32(10), 10, nothing), (Int32(20), 5, nothing)]
+
+    empty!(calls)
+    Hyp._launch_chunked(launch, 25, 4; chunk = 10)
+    @test calls == [(Int32(0), 10, 4), (Int32(10), 10, 4), (Int32(20), 5, 4)]
+
+    # Unrelated launch errors are not swallowed.
+    @test_throws ErrorException Hyp._launch_chunked((o, n, w) -> error("boom"), 5, 4)
+
+    # On a real GPU, a size above every device's limit must fall back and
+    # still give identical bytes (2 chunks, the second partial).
+    if TEST_BACKEND_NAME in ("metal", "cuda")
+        data = fill(Int16(12000), 128, 512); data[:, 200:210] .= 14000
+        maxmm, minmm = Hyp.build_ldem_mipmaps_minmax(data)
+        source = Hyp.PolarStereoTerrain(data; window = (0, 0, 128, 300),
+            max_mipmaps = maxmm, min_mipmaps = minmm,
+            s0 = -3200f0, l0 = 6200f0, elev_scale_to_m = 0.5f0)
+        sun = (3.479334001627721e7, 1.431908921341526e8, -2.2270483380578533e6)
+        render(wg) = Base.invokelatest(Hyp.render_terrain_stack_gpu,
+            Hyp.TerrainStack(source), sun, sun, 0.0;
+            backend = TEST_BACKEND, DeviceArray = TEST_DEVICE_ARRAY, workgroup_size = wg)
+        @test render(4096)[1:2] == render(256)[1:2]
+    end
+end
+
 # ─── Projection + query-setup (CPU-side helpers) ──────────────────────────
 
 @testset "Float32 stereographic projection" begin
