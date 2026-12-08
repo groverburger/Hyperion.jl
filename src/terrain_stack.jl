@@ -1467,7 +1467,7 @@ function _render_layered_polar_stack_gpu(ctx::_LayeredPolarStackGPUContext,
     Base.invokelatest(copyto!, ctx.d_packed, ctx.packed)
 
     kernel = _gpu_site_polar_stack_kernel!(ctx.backend)
-    _launch_chunked(ctx.H * ctx.W, ctx.workgroup_size) do off, n, wg
+    _launch_chunked(ctx.H * ctx.W, ctx.workgroup_size; backend = ctx.backend) do off, n, wg
     Base.invokelatest(
         kernel,
         ctx.d_sun_out, ctx.d_dsn_out, ctx.d_de_dbg, ctx.d_sun_rays_dbg,
@@ -1636,7 +1636,7 @@ function _generate_layered_polar_stack_gpu(
                                        debug_outputs ? N_SUN_RAYS : 1))
 
     kernel = _gpu_site_polar_stack_kernel!(backend)
-    _launch_chunked(H * W, workgroup_size) do off, n, wg
+    _launch_chunked(H * W, workgroup_size; backend) do off, n, wg
     kernel(d_sun_out, d_dsn_out, d_de_dbg, d_sun_rays_dbg,
            d_site,
            d_geom,

@@ -79,6 +79,18 @@ end
     # Unrelated launch errors are not swallowed.
     @test_throws ErrorException Hyp._launch_chunked((o, n, w) -> error("boom"), 5, 4)
 
+    # Without a GPU backend the whole range is one launch.
+    empty!(calls)
+    Hyp._launch_chunked(launch, 25, 4)
+    @test calls == [(Int32(0), 25, 4)]
+
+    # Time-based sizing: shrink in one step, grow at most 2x, stay in bounds.
+    @test Hyp._next_chunk_size(32768, 80_000_000, 40e6, 32768; lo = 1024) == 16384  # 2x too slow
+    @test Hyp._next_chunk_size(8192, 1_000_000, 40e6, 8192; lo = 1024) == 16384     # capped at 2x
+    @test Hyp._next_chunk_size(8192, 10^12, 40e6, 8192; lo = 1024) == 1024          # floor
+    @test Hyp._next_chunk_size(65536, 1, 40e6, 65536; lo = 1024) == Hyp.GPU_CHUNK_MAX
+    @test Hyp._next_chunk_size(8192, 10^12, 40e6, 8192) == Hyp.GPU_CHUNK_MIN
+
     # Metal.jl binds each kernel argument to its own buffer slot, plus one
     # for its own state, and M1/M2 GPUs allow 31. `nargs - 1` counts the
     # launch context and the empty `Val` argument; the Val takes no slot,

@@ -453,12 +453,49 @@ end
 
 # ─── Chunked dispatch ────────────────────────────────────────────────────
 
-# Work items per kernel launch. macOS kills any Metal command buffer that
-# holds the GPU long enough to stall the display
-# (kIOGPUCommandBufferCallbackErrorImpactingInteractivity), so a frame is
-# launched as several short dispatches instead of one. Each pixel is
-# independent, so splitting does not change any output bit.
-const GPU_DISPATCH_CHUNK = 32768
+# macOS kills a Metal command buffer that holds the GPU long enough to stall
+# the display (kIOGPUCommandBufferCallbackErrorImpactingInteractivity), so a
+# frame is launched as several short dispatches instead of one. A fixed pixel
+# count cannot bound the time of a dispatch: per-pixel cost varies ~40x across
+# one frame (terrain, sun angle), and an M1 is several times slower than an
+# M4. So on a GPU each chunk is synchronized and timed, and the next one is
+# sized to take about the target time. Each pixel is independent, so
+# splitting does not change any output bit.
+#
+# The floor matters as much as the target. The costliest pixels each take
+# ~140 ms of serial work in one GPU thread (M4 Pro), so no chunk can be faster
+# than that, however small. A chunk smaller than the number of threads the GPU
+# runs at once only leaves cores idle: with a 256-pixel floor a frame took
+# hours. GPU_CHUNK_MIN keeps chunks large enough to fill an M1-class GPU.
+const GPU_CHUNK_TARGET_MS = 40.0   # override with ENV["HYP_GPU_CHUNK_MS"]
+const GPU_CHUNK_MIN = 8192         # override with ENV["HYP_GPU_CHUNK_MIN"]
+const GPU_CHUNK_MAX = 65536
+
+function _positive_env(name, default, parse_as)
+    v = get(ENV, name, "")
+    isempty(v) && return default
+    x = tryparse(parse_as, v)
+    (x === nothing || !(x > 0)) && error("$name must be a positive number, got \"$v\"")
+    return x
+end
+_gpu_chunk_target_ms() = _positive_env("HYP_GPU_CHUNK_MS", GPU_CHUNK_TARGET_MS, Float64)
+_gpu_chunk_min() = _positive_env("HYP_GPU_CHUNK_MIN", GPU_CHUNK_MIN, Int)
+
+# Chunk count and slowest chunk (ms) since the last reset; for diagnostics
+# such as test/quick_gpu_check.jl. Updated only for time-sized GPU launches.
+const _GPU_CHUNK_STATS = Ref((chunks = 0, max_ms = 0.0))
+_reset_gpu_chunk_stats!() = (_GPU_CHUNK_STATS[] = (chunks = 0, max_ms = 0.0); nothing)
+
+# Next chunk size from the last chunk's measured time. Shrinks as far as
+# needed in one step, but not below `lo`; grows at most 2x per step, because
+# cost changes from one region of the frame to the next and a cheap region
+# says little about the next one.
+function _next_chunk_size(last_n::Integer, last_ns::Integer, target_ns::Real, current::Integer;
+                          lo::Integer = _gpu_chunk_min())
+    ideal = floor(Int, min(last_n * target_ns / max(last_ns, 1), typemax(Int32)))
+    hi = max(lo, min(2 * current, GPU_CHUNK_MAX))
+    return clamp(ideal, lo, hi)
+end
 
 # The largest workgroup a GPU accepts depends on the compiled kernel, not just
 # the device: a kernel that needs more registers per thread gets a smaller
@@ -472,29 +509,55 @@ _is_workgroup_too_large(err) = occursin(
 
 # Call `launch(idx_offset::Int32, ndrange::Int, workgroupsize)` once per chunk
 # covering work items 1..n. The kernel adds `idx_offset` to `@index(Global)`.
+#
+# With a GPU `backend`, chunks are sized by time (see GPU_CHUNK_TARGET_MS) and
+# each one is synchronized before the next is sent. With no backend or the CPU
+# backend, the whole range is one launch. A fixed `chunk` overrides both.
+#
 # Build kernels without a static workgroup size and pass `workgroupsize`
 # through. If the GPU rejects `workgroup_size` for this kernel, the remaining
 # chunks run with `workgroupsize = nothing`, which lets the backend pick the
 # largest size the compiled kernel supports. Pixels are independent, so the
 # workgroup size never changes an output bit.
 function _launch_chunked(launch, n::Integer, workgroup_size::Union{Integer,Nothing} = nothing;
-                         chunk::Integer = GPU_DISPATCH_CHUNK)
+                         backend = nothing, chunk::Union{Integer,Nothing} = nothing)
+    adaptive = chunk === nothing && backend !== nothing &&
+               !(backend isa KernelAbstractions.CPU)
+    size = chunk !== nothing ? Int(chunk) : adaptive ? _gpu_chunk_min() : Int(n)
+    target_ns = adaptive ? _gpu_chunk_target_ms() * 1e6 : 0.0
     wg = workgroup_size
-    for lo in 0:chunk:n-1
-        m = min(chunk, n - lo)
-        if wg !== nothing
-            try
-                launch(Int32(lo), m, wg)
-                continue
-            catch err
-                _is_workgroup_too_large(err) || rethrow()
-                @warn "This GPU does not support workgroup size $wg for this kernel; " *
-                      "using the largest size it supports instead" exception=err maxlog=1
-                wg = nothing
-            end
+    lo = 0
+    while lo < n
+        m = min(size, n - lo)
+        t0 = time_ns()
+        wg = _launch_one_chunk(launch, Int32(lo), m, wg)
+        if adaptive
+            Base.invokelatest(KernelAbstractions.synchronize, backend)
+            dt = time_ns() - t0
+            st = _GPU_CHUNK_STATS[]
+            _GPU_CHUNK_STATS[] = (chunks = st.chunks + 1, max_ms = max(st.max_ms, dt / 1e6))
+            size = _next_chunk_size(m, dt, target_ns, size)
+            haskey(ENV, "HYP_DEBUG_CHUNKS") &&
+                println(stderr, "gpu chunk: first=$lo n=$m ms=$(round(dt / 1e6, digits = 1)) next_n=$size")
         end
-        launch(Int32(lo), m, wg)
+        lo += m
     end
+    return nothing
+end
+
+# Launch one chunk; return the workgroup size to use for the next one.
+function _launch_one_chunk(launch, off::Int32, m::Int, wg)
+    if wg !== nothing
+        try
+            launch(off, m, wg)
+            return wg
+        catch err
+            _is_workgroup_too_large(err) || rethrow()
+            @warn "This GPU does not support workgroup size $wg for this kernel; " *
+                  "using the largest size it supports instead" exception=err maxlog=1
+        end
+    end
+    launch(off, m, nothing)
     return nothing
 end
 
@@ -835,7 +898,7 @@ function _render_stack_source_gpu(
     d_sun_rays_dbg = DeviceArray(zeros(Float32, H, W, 8))
 
     kernel = _gpu_live_pixel_kernel!(backend)
-    _launch_chunked(H * W, workgroup_size) do off, n, wg
+    _launch_chunked(H * W, workgroup_size; backend) do off, n, wg
     kernel(d_sun_out, d_dsn_out, d_de_dbg, d_sun_rays_dbg,
            d_max[1], d_max[2], d_max[3], d_max[4], d_max[5],
            d_azel, d_atan,

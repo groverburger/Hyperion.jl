@@ -98,7 +98,7 @@ function _psr_evaluate!(x, ids, sun::NTuple{3,Float64}; mapbuilder_cutoff::Bool=
     ctx=x.ctx
     if ctx isa _LayeredPolarStackGPUContext
         kernel=_gpu_site_polar_stack_kernel!(x.backend)
-        _launch_chunked(length(ids),x.workgroup_size) do off,n,wg
+        _launch_chunked(length(ids),x.workgroup_size;backend=x.backend) do off,n,wg
         kernel(x.d_out,ctx.d_dsn_out,ctx.d_de_dbg,ctx.d_sun_rays_dbg,
             ctx.d_site,ctx.d_geom,
             ctx.d_ldem_max...,
@@ -110,7 +110,7 @@ function _psr_evaluate!(x, ids, sun::NTuple{3,Float64}; mapbuilder_cutoff::Bool=
     else
         kernel=_gpu_live_pixel_kernel!(x.backend)
         h,w=size(ctx.data)
-        _launch_chunked(length(ids),x.workgroup_size) do off,n,wg
+        _launch_chunked(length(ids),x.workgroup_size;backend=x.backend) do off,n,wg
         kernel(x.d_out,x.d_out,ctx.dummy,ctx.dummy,ctx.d_max...,
             x.d_packed,ctx.d_atan,
             _LiveKernelParams(ATAN_LUT_SCALE,Int32(h),Int32(w),Int32(x.H),Int32(x.W),Int32(x.r),Int32(x.c),
