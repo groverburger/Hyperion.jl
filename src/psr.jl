@@ -113,9 +113,9 @@ function _psr_evaluate!(x, ids, sun::NTuple{3,Float64}; mapbuilder_cutoff::Bool=
         _launch_chunked(length(ids),x.workgroup_size) do off,n,wg
         kernel(x.d_out,x.d_out,ctx.dummy,ctx.dummy,ctx.d_max...,
             x.d_packed,ctx.d_atan,
-            ATAN_LUT_SCALE,Int32(h),Int32(w),Int32(x.H),Int32(x.W),Int32(x.r),Int32(x.c),
-            x.observer_km,ctx.s0,ctx.l0,R_KM_F32,ctx.pixkm,ctx.pixm,ctx.maxscale,
-            ctx.mipbase,ctx.scale,SUN_HALF_ANGLE_DEG,MAX_TERRAIN_M_F32,
+            _LiveKernelParams(ATAN_LUT_SCALE,Int32(h),Int32(w),Int32(x.H),Int32(x.W),Int32(x.r),Int32(x.c),
+                x.observer_km,ctx.s0,ctx.l0,R_KM_F32,ctx.pixkm,ctx.pixm,ctx.maxscale,
+                ctx.mipbase,ctx.scale,SUN_HALF_ANGLE_DEG,MAX_TERRAIN_M_F32),
             off,Val(true); ndrange=n,workgroupsize=wg)
         end
     end

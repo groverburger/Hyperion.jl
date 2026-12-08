@@ -79,6 +79,15 @@ end
     # Unrelated launch errors are not swallowed.
     @test_throws ErrorException Hyp._launch_chunked((o, n, w) -> error("boom"), 5, 4)
 
+    # Metal.jl binds each kernel argument to its own buffer slot, plus one
+    # for its own state, and M1/M2 GPUs allow 31. `nargs - 1` counts the
+    # launch context and the empty `Val` argument; the Val takes no slot,
+    # and Metal's state argument takes one, so the two cancel. An M4 accepts
+    # more, so this check stands in for the M1 failure on any machine.
+    for f in (Hyp.gpu__gpu_live_pixel_kernel!, Hyp.gpu__gpu_site_polar_stack_kernel!)
+        @test first(methods(f)).nargs - 1 <= 31
+    end
+
     # On a real GPU, a size above every device's limit must fall back and
     # still give identical bytes (2 chunks, the second partial).
     if TEST_BACKEND_NAME in ("metal", "cuda")

@@ -500,6 +500,34 @@ end
 
 # ─── Main kernel: one work item per pixel ────────────────────────────────
 
+# Scalar inputs of the live kernel, passed as one argument. Metal.jl binds
+# every kernel argument (each array and each scalar) to its own buffer slot,
+# and M1/M2 GPUs allow 31 slots per kernel. With the 18 scalars passed one by
+# one the kernel needed 32 and failed to compile there ("indirect argument
+# buffer resources exceeded for buffers (32/31)"). The default constructor
+# converts each value to the field type, as the old typed arguments did.
+struct _LiveKernelParams
+    atan_scale::Float32
+    ldem_H::Int32
+    ldem_W::Int32
+    H::Int32
+    W::Int32
+    ldem_origin_row::Int32
+    ldem_origin_col::Int32
+    observer_km::Float32
+    ldem_s0::Float32
+    ldem_l0::Float32
+    R_km::Float32
+    pixel_size_km::Float32
+    pixel_size_m::Float32
+    max_terrain_pix_scale::Float32
+    mipmap_base::Float32
+    elev_scale_to_m::Float32
+    sun_half_angle_deg::Float32
+    max_terrain_m::Float32
+end
+
+
 @kernel function _gpu_live_pixel_kernel!(
     sun_out, dsn_out,
     de_debug,                           # (H, W) Float32 — DSN horizon deg (pre-floor)
@@ -507,18 +535,14 @@ end
     @Const(max0), @Const(max1), @Const(max2), @Const(max3), @Const(max4),
     @Const(azel_packed),                # (H, W, 8) — see reads below
     @Const(atan_lut),
-    atan_scale::Float32,
-    ldem_H::Int32, ldem_W::Int32, H::Int32, W::Int32,
-    ldem_origin_row::Int32, ldem_origin_col::Int32,
-    observer_km::Float32,
-    ldem_s0::Float32, ldem_l0::Float32,
-    R_km::Float32,
-    pixel_size_km::Float32, pixel_size_m::Float32,
-    max_terrain_pix_scale::Float32, mipmap_base::Float32,
-    elev_scale_to_m::Float32,
-    sun_half_angle_deg::Float32, max_terrain_m::Float32,
+    params::_LiveKernelParams,
     idx_offset::Int32,
     ::Val{PSR}) where {PSR}
+
+    (; atan_scale, ldem_H, ldem_W, H, W, ldem_origin_row, ldem_origin_col,
+       observer_km, ldem_s0, ldem_l0, R_km, pixel_size_km, pixel_size_m,
+       max_terrain_pix_scale, mipmap_base, elev_scale_to_m,
+       sun_half_angle_deg, max_terrain_m) = params
 
     psr_mode = PSR
 
@@ -815,16 +839,18 @@ function _render_stack_source_gpu(
     kernel(d_sun_out, d_dsn_out, d_de_dbg, d_sun_rays_dbg,
            d_max[1], d_max[2], d_max[3], d_max[4], d_max[5],
            d_azel, d_atan,
-           ATAN_LUT_SCALE,
-           Int32(ldem_H), Int32(ldem_W), Int32(H), Int32(W),
-           Int32(ldem_origin_row), Int32(ldem_origin_col),
-           observer_km,
-           s0, l0,
-           Float32(R_KM_F64),
-           pixel_size_km, pixel_size_m,
-           max_terrain_pix_scale, mipmap_base,
-           elev_scale_to_m,
-           SUN_HALF_ANGLE_DEG, MAX_TERRAIN_M_F32, off, Val(false);
+           _LiveKernelParams(
+               ATAN_LUT_SCALE,
+               Int32(ldem_H), Int32(ldem_W), Int32(H), Int32(W),
+               Int32(ldem_origin_row), Int32(ldem_origin_col),
+               observer_km,
+               s0, l0,
+               Float32(R_KM_F64),
+               pixel_size_km, pixel_size_m,
+               max_terrain_pix_scale, mipmap_base,
+               elev_scale_to_m,
+               SUN_HALF_ANGLE_DEG, MAX_TERRAIN_M_F32),
+           off, Val(false);
            ndrange = n, workgroupsize = wg)
     end
     KernelAbstractions.synchronize(backend)
