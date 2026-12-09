@@ -35,10 +35,6 @@ GPU packages must be available in the environment for the selected Julia version
    julia -e 'using Pkg; Pkg.add("CUDA")'   # NVIDIA
    ```
 
-3. For mapsets, install the GDAL command-line tools.
-
-4. Make sure that `gdaldem` is on `PATH`.
-
 A GPU package is not necessary for CPU operation.
 The mapset command can use the CPU if the requested GPU backend is unavailable.
 CPU map generation can take a long time.

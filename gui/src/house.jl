@@ -174,7 +174,7 @@ const TEST_NOTES = Dict(
     "png_output.jl" => "palette PNG round trip; under a second, no data",
     "terrain_stack.jl" => "synthetic terrain renderer checks; no data",
     "light_curve.jl" => "light-curve command on synthetic terrain; needs SPICE kernels",
-    "mapset_workers.jl" => "mapset command on synthetic terrain; starts two extra Julia processes; needs gdaldem",
+    "mapset_workers.jl" => "mapset command on synthetic terrain; starts two extra Julia processes",
     "bitexact.jl" => "full-frame regression; needs the Shirley LDEM (and nobile_1m.tif); heavy",
     "correctness.jl" => "25 NAC comparisons; needs the Shirley LDEM and a GPU; heavy",
 )

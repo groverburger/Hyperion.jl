@@ -2,7 +2,7 @@
 
 The CSV command calculates Sun and Earth geometry at one lunar location.
 It uses the SPICE kernels in `kernels/`.
-A DEM, a GPU, and `gdaldem` are not necessary for this command.
+A DEM and a GPU are not necessary for this command.
 It does not calculate terrain shadows or solar-panel power.
 
 ## Export a time range

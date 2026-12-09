@@ -24,7 +24,7 @@ The [light-curve command](light-curves.md) exports terrain-shadowed solar visibi
 
 The [repository README](https://github.com/groverburger/Hyperion.jl) gives the installation procedure.
 Julia 1.11.5 and 1.12.7 passed the targeted output comparisons.
-Local terrain files and the `gdaldem` command are necessary for map generation.
+Local terrain files are necessary for map generation.
 Those inputs are not necessary for the small synthetic tests.
 
 ## Terms and evidence
