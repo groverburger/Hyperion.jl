@@ -24,7 +24,7 @@ Select the study dates for the intended site and season.
 
 The example uses two external DEM files from the selected specification.
 Refer to [input data](data.md) for file requirements.
-This command does not use `gdaldem` or make full map images.
+This command does not make full map images.
 
 ## Select coordinates
 

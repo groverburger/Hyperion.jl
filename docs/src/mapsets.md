@@ -24,7 +24,6 @@ An output tile boundary does not end the terrain raster.
    ```
 
 `--dry-run` checks file paths and optional hashes, but it does not test the renderer.
-For map generation, `gdaldem` must be on `PATH` to make slope and hillshade files.
 The command accepts `auto`, `metal`, `cuda`, and `cpu` backends.
 An unavailable GPU backend can cause a CPU fallback.
 Multi-GPU operation stops with an error if CUDA or the requested GPUs are unavailable.

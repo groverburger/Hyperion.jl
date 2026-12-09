@@ -32,7 +32,6 @@ julia --project test/mapset_workers.jl
 These tests compare one-process and two-process output on synthetic terrain.
 They also check worker failures, missing-image continuation, explicit timestamps, and shared metadata.
 They use the CPU and the stored SPICE kernels.
-The render checks require `gdaldem` on `PATH`; they do not run if it is unavailable.
 External terrain files are not necessary.
 
 On a node with at least two visible NVIDIA GPUs, also test the GPU launcher:
@@ -55,7 +54,7 @@ julia --project -e 'using Pkg; Pkg.test()'
 |---|---|
 | Lookup tables and projection geometry | No external data |
 | Synthetic terrain stacks | No external data |
-| Mapset workers | Stored SPICE kernels and `gdaldem`; optional NVIDIA GPUs |
+| Mapset workers | Stored SPICE kernels; optional NVIDIA GPUs |
 | Mipmap pyramid | SHA-verified Shirley DEM |
 | 20 m output regression; 20 timestamps | Shirley DEM and a render backend |
 | Full 1 m output regression; 20 timestamps | Shirley DEM, `nobile_1m.tif`, and a render backend |

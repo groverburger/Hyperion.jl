@@ -848,10 +848,16 @@ function _write_mapset_terrain_derivatives(other_dir::AbstractString,
     tmp_dir = mktempdir()
     dem_path = joinpath(tmp_dir, "dem.tif")
     _write_mapset_dem_tif(dem_path, layer)
-    run(`gdaldem hillshade $dem_path $(joinpath(other_dir, "hillshade.tif"))
-        -of GTiff -compute_edges -co COMPRESS=LZW`)
-    run(`gdaldem slope $dem_path $(joinpath(other_dir, "slope.tif"))
-        -of GTiff -s 1.0 -compute_edges -co COMPRESS=LZW`)
+    # GDAL's DEM processing through ArchGDAL's bundled library, so the
+    # `gdaldem` command-line tool need not be installed.
+    common = ["-of", "GTiff", "-compute_edges", "-co", "COMPRESS=LZW"]
+    ArchGDAL.read(dem_path) do src
+        ArchGDAL.gdaldem(src, "hillshade", common;
+                         dest = joinpath(other_dir, "hillshade.tif")) do _ end
+        ArchGDAL.gdaldem(src, "slope", [common; "-s"; "1.0"];
+                         dest = joinpath(other_dir, "slope.tif")) do _ end
+    end
+    rm(tmp_dir; recursive = true, force = true)
     return nothing
 end
 
